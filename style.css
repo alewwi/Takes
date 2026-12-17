@@ -1,0 +1,1622 @@
+/* Takes (Дубли) — follows the current SillyTavern theme colors.
+   Visual idea: a photographer's contact sheet. Every take is a frame on film; the best one is
+   circled with a red grease pencil; a new take is spliced together from pieces of the others. */
+
+.tk-panel,
+#tk-dock,
+.tk-viewer {
+    --tk-text: var(--SmartThemeBodyColor, #dcdcd2);
+    --tk-accent: var(--SmartThemeQuoteColor, #e18a24);
+    --tk-bg: var(--SmartThemeBlurTintColor, rgb(23 23 23 / 0.9));
+    --tk-surface: color-mix(in oklab, var(--tk-text) 5%, transparent);
+    --tk-surface-2: color-mix(in oklab, var(--tk-text) 9%, transparent);
+    --tk-line: color-mix(in oklab, var(--tk-text) 14%, transparent);
+    --tk-line-strong: color-mix(in oklab, var(--tk-text) 26%, transparent);
+    --tk-muted: color-mix(in oklab, var(--tk-text) 90%, transparent);
+    /* grease-pencil red, pulled toward the text color so it holds 3:1 on light and dark themes */
+    --tk-marker: color-mix(in oklab, #e5484d 70%, var(--tk-text));
+    --tk-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas, monospace;
+    --tk-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.tk-panel .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+body.tk-off .tk-open {
+    display: none !important;
+}
+
+.mes[is_user="true"] .tk-open,
+.mes[is_system="true"] .tk-open {
+    display: none !important;
+}
+
+/* ================= shared bits ================= */
+
+.tk-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: none;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 0.88em;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--tk-text);
+    background: var(--tk-surface-2);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    cursor: pointer;
+    transition-property: background-color, box-shadow, scale;
+    transition-duration: 150ms;
+    transition-timing-function: var(--tk-ease);
+}
+
+.tk-btn--primary {
+    background: color-mix(in oklab, var(--tk-accent) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tk-accent) 60%, transparent);
+}
+
+.tk-btn--quiet {
+    background: transparent;
+    box-shadow: none;
+}
+
+.tk-btn:active:not(:disabled),
+.tk-iconbtn:active:not(:disabled),
+.tk-chip:active,
+.tk-pill:active:not(:disabled),
+.tk-act:active {
+    scale: 0.96;
+}
+
+.tk-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-btn:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--tk-text) 14%, transparent);
+    }
+
+    .tk-btn--primary:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--tk-accent) 28%, transparent);
+    }
+}
+
+.tk-iconbtn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 9px;
+    font: inherit;
+    color: var(--tk-muted);
+    background: transparent;
+    cursor: pointer;
+    transition-property: background-color, color, scale;
+    transition-duration: 150ms;
+}
+
+.tk-iconbtn:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-iconbtn:hover:not(:disabled) {
+        color: var(--tk-text);
+        background: var(--tk-surface-2);
+    }
+}
+
+.tk-btn:focus-visible,
+.tk-iconbtn:focus-visible,
+.tk-chip:focus-visible,
+.tk-pill:focus-visible,
+.tk-tab:focus-visible,
+.tk-act:focus-visible,
+.tk-no:focus-visible,
+.tk-para:focus-visible,
+.tk-gap:focus-visible,
+.tk-open:focus-visible {
+    outline: 2px solid var(--tk-accent);
+    outline-offset: 2px;
+}
+
+/* a toggle that survives SillyTavern's own checkbox styles */
+.tk-toggle.tk-toggle,
+.tk-switch__input.tk-switch__input {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex: none;
+    display: block;
+    width: 36px;
+    height: 20px;
+    margin: 0;
+    border: none;
+    border-radius: 999px;
+    outline: none;
+    overflow: visible;
+    transform: none;
+    filter: none;
+    background: var(--tk-surface-2);
+    box-shadow: inset 0 0 0 1px var(--tk-line-strong);
+    cursor: pointer;
+    transition-property: background-color, box-shadow;
+    transition-duration: 150ms;
+}
+
+.tk-toggle.tk-toggle::before,
+.tk-switch__input.tk-switch__input::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--tk-text);
+    opacity: 0.7;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    transform: none;
+    clip-path: none;
+    transition-property: translate, opacity;
+    transition-duration: 200ms;
+    transition-timing-function: var(--tk-ease);
+}
+
+.tk-toggle.tk-toggle::after,
+.tk-switch__input.tk-switch__input::after {
+    content: none;
+}
+
+.tk-toggle.tk-toggle:checked,
+.tk-switch__input.tk-switch__input:checked {
+    background: var(--tk-accent);
+    box-shadow: none;
+}
+
+.tk-toggle.tk-toggle:checked::before,
+.tk-switch__input.tk-switch__input:checked::before {
+    translate: 16px 0;
+    opacity: 1;
+}
+
+:dir(rtl) .tk-toggle.tk-toggle:checked::before,
+:dir(rtl) .tk-switch__input.tk-switch__input:checked::before {
+    translate: -16px 0;
+}
+
+.tk-toggle.tk-toggle:disabled,
+.tk-switch__input.tk-switch__input:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.tk-toggle.tk-toggle:focus-visible,
+.tk-switch__input.tk-switch__input:focus-visible {
+    outline: 2px solid var(--tk-accent);
+    outline-offset: 2px;
+}
+
+/* film edge print number with the grease-pencil loop */
+.tk-no {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-width: 52px;
+    height: 40px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 10px;
+    font: inherit;
+    color: var(--tk-text);
+    background: transparent;
+    cursor: pointer;
+}
+
+.tk-no__digits {
+    font-family: var(--tk-mono);
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+}
+
+.tk-loop {
+    position: absolute;
+    inset: -2px -4px;
+    width: calc(100% + 8px);
+    height: calc(100% + 4px);
+    overflow: visible;
+    pointer-events: none;
+}
+
+.tk-loop path {
+    fill: none;
+    stroke: var(--tk-marker);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    opacity: 0;
+    transition-property: stroke-dashoffset, opacity;
+    transition-duration: 450ms, 120ms;
+    transition-timing-function: var(--tk-ease);
+}
+
+.tk-no[aria-pressed="true"] .tk-loop path {
+    stroke-dashoffset: 0;
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-no[aria-pressed="false"]:hover .tk-loop path {
+        stroke-dashoffset: 0;
+        opacity: 0.35;
+    }
+}
+
+/* ================= settings panel ================= */
+
+.tk-headicon {
+    margin-inline-end: 4px;
+    opacity: 0.8;
+}
+
+.tk-body {
+    container: tk-panel / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 8px 4px 12px;
+    color: var(--tk-text);
+}
+
+.tk-body h4 {
+    margin: 0;
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--tk-muted);
+}
+
+.tk-hero {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+}
+
+.tk-hero__mark {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 40px;
+    border-radius: 8px;
+    font-family: var(--tk-mono);
+    font-size: 1.05rem;
+    font-weight: 600;
+    background:
+        radial-gradient(circle, var(--tk-bg) 0 1.6px, transparent 2px) 0 2px / 7px 5px repeat-x,
+        radial-gradient(circle, var(--tk-bg) 0 1.6px, transparent 2px) 0 calc(100% - 2px) / 7px 5px repeat-x,
+        var(--tk-surface-2);
+}
+
+.tk-hero__mark .tk-loop path {
+    stroke-dashoffset: 0;
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-hero:hover .tk-hero__mark .tk-loop path {
+        animation: tk-redraw 700ms var(--tk-ease);
+    }
+}
+
+@keyframes tk-redraw {
+    from { stroke-dashoffset: 100; }
+    to { stroke-dashoffset: 0; }
+}
+
+.tk-hero__tagline {
+    margin: 0;
+    font-size: 0.88em;
+    line-height: 1.4;
+    text-wrap: pretty;
+}
+
+.tk-body.is-off > :not(.tk-hero) {
+    opacity: 0.45;
+    filter: saturate(0.4);
+}
+
+.tk-body.is-off .tk-hero__mark .tk-loop path {
+    opacity: 0.25;
+}
+
+.tk-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tk-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: var(--tk-surface);
+    cursor: pointer;
+}
+
+.tk-row__icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--tk-muted);
+    background: var(--tk-surface-2);
+    transition-property: color, background-color;
+    transition-duration: 150ms;
+}
+
+.tk-row:has(.tk-toggle.tk-toggle:checked) .tk-row__icon {
+    color: var(--tk-accent);
+    background: color-mix(in oklab, var(--tk-accent) 16%, transparent);
+}
+
+.tk-row__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.tk-row__label {
+    font-size: 0.92em;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.tk-row__hint {
+    display: block;
+    margin: 0;
+    font-size: 0.8em;
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--tk-muted);
+    text-wrap: pretty;
+}
+
+.tk-sub {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-inline-start: 38px;
+}
+
+.tk-numrow {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: var(--tk-surface);
+}
+
+.tk-numrow__label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.9em;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.tk-num.text_pole {
+    width: 4.5em;
+    margin: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.tk-select.text_pole {
+    width: auto;
+    max-width: 14em;
+    margin: 0;
+}
+
+@container tk-panel (max-width: 340px) {
+    .tk-numrow {
+        grid-template-columns: 1fr;
+    }
+
+    .tk-select.text_pole {
+        max-width: none;
+        width: 100%;
+    }
+}
+
+.tk-mine {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tk-mine__item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--tk-surface);
+}
+
+.tk-mine__fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tk-mine__fields .text_pole {
+    margin: 0;
+}
+
+.tk-section > .tk-btn {
+    align-self: flex-start;
+}
+
+/* ================= dock above the input ================= */
+
+#tk-dock {
+    position: fixed;
+    z-index: 3002;
+    /* Measured screen geometry of the input field, so physical left on purpose. */
+    left: var(--tk-left, 8px);
+    top: var(--tk-top, 70vh);
+    width: var(--tk-width, calc(100vw - 16px));
+    box-sizing: border-box;
+    translate: 0 -100%;
+    color: var(--tk-text);
+}
+
+#tk-dock[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #tk-dock:not([hidden]) > * {
+        animation: tk-rise 220ms var(--tk-ease);
+    }
+}
+
+@keyframes tk-rise {
+    from {
+        opacity: 0;
+        translate: 0 8px;
+    }
+}
+
+.tk-bar-pill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 6px 6px 8px;
+    border-radius: 16px;
+    background: var(--tk-bg);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+    box-shadow:
+        inset 0 0 0 1px var(--tk-line),
+        0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.tk-bar-pill__mark {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--tk-accent);
+    background: color-mix(in oklab, var(--tk-accent) 15%, transparent);
+}
+
+.tk-bar-pill__text {
+    flex: 1 1 10em;
+    min-width: 0;
+    font-size: 0.92em;
+    font-weight: 600;
+    line-height: 1.3;
+    text-wrap: pretty;
+}
+
+.tk-bar-pill__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-inline-start: auto;
+}
+
+.tk-sheet-card {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--tk-top, 70vh) - 16px);
+    border-radius: 18px;
+    background: var(--tk-bg);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+    box-shadow:
+        inset 0 0 0 1px var(--tk-line),
+        0 12px 32px rgb(0 0 0 / 0.3);
+    overflow: hidden;
+}
+
+.tk-sheet-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 8px 4px 14px;
+}
+
+.tk-sheet-card__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.tk-sheet-card__title i {
+    color: var(--tk-accent);
+}
+
+.tk-sheet-card__sub {
+    margin: 2px 0 0;
+    font-size: 0.82em;
+    line-height: 1.4;
+    color: var(--tk-muted);
+    text-wrap: pretty;
+}
+
+.tk-sheet-card__scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 8px 14px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.tk-chipgroup {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tk-chipgroup.is-top {
+    padding: 8px 10px 10px;
+    border-radius: 12px;
+    background: color-mix(in oklab, var(--tk-accent) 8%, transparent);
+}
+
+.tk-chipgroup__label {
+    font-size: 0.74em;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--tk-text);
+}
+
+.tk-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.tk-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: none;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.86em;
+    line-height: 1.2;
+    color: var(--tk-text);
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    cursor: pointer;
+    transition-property: background-color, box-shadow, padding, scale;
+    transition-duration: 150ms;
+    transition-timing-function: var(--tk-ease);
+}
+
+.tk-chip__tick {
+    position: absolute;
+    inset-inline-start: 10px;
+    font-size: 0.8em;
+    color: var(--tk-accent);
+    opacity: 0;
+    scale: 0.25;
+    filter: blur(4px);
+    transition-property: opacity, scale, filter;
+    transition-duration: 200ms;
+    transition-timing-function: var(--tk-ease);
+}
+
+.tk-chip[aria-pressed="true"] {
+    padding-inline-start: 28px;
+    background: color-mix(in oklab, var(--tk-accent) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tk-accent) 60%, transparent);
+}
+
+.tk-chip[aria-pressed="true"] .tk-chip__tick {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-chip:hover {
+        box-shadow: inset 0 0 0 1px var(--tk-line-strong);
+    }
+}
+
+.tk-free {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 3.2em;
+    margin: 0;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 16px; /* no zoom on iOS */
+    line-height: 1.4;
+    color: var(--tk-text);
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    resize: vertical;
+}
+
+.tk-free:focus-visible {
+    outline: 2px solid var(--tk-accent);
+    outline-offset: 0;
+}
+
+.tk-sheet-card__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 10px 10px 14px;
+    border-top: 1px solid var(--tk-line);
+}
+
+.tk-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.86em;
+    line-height: 1.3;
+    cursor: pointer;
+}
+
+.tk-switch:has(:disabled) {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.tk-switch__track {
+    display: none;
+}
+
+.tk-cost {
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+    color: var(--tk-muted);
+    white-space: nowrap;
+}
+
+.tk-sheet-card__acts {
+    display: flex;
+    gap: 6px;
+    margin-inline-start: auto;
+}
+
+/* ================= takes window ================= */
+
+.tk-popup .popup-content {
+    text-align: start;
+}
+
+.tk-viewer {
+    container: tk-viewer / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--tk-text);
+    text-align: start;
+}
+
+.tk-viewer__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.tk-viewer__title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.tk-viewer__title i {
+    color: var(--tk-accent);
+}
+
+.tk-viewer__sub {
+    margin: 2px 0 0;
+    font-size: 0.85em;
+    color: var(--tk-muted);
+}
+
+.tk-note-old {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 0.84em;
+    line-height: 1.4;
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    text-wrap: pretty;
+}
+
+.tk-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+}
+
+.tk-tab {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 0.88em;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--tk-muted);
+    background: transparent;
+    cursor: pointer;
+    transition-property: background-color, color, box-shadow;
+    transition-duration: 150ms;
+}
+
+.tk-tab[aria-selected="true"] {
+    color: var(--tk-text);
+    background: var(--tk-surface-2);
+    box-shadow: inset 0 0 0 1px var(--tk-line-strong);
+}
+
+.tk-tab[aria-selected="true"] i {
+    color: var(--tk-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-tab:hover:not([aria-selected="true"]) {
+        color: var(--tk-text);
+    }
+}
+
+.tk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+}
+
+.tk-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.86em;
+    cursor: pointer;
+}
+
+.tk-empty {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 16px;
+    border-radius: 12px;
+    font-size: 0.9em;
+    line-height: 1.4;
+    color: var(--tk-muted);
+    background: var(--tk-surface);
+    text-wrap: pretty;
+}
+
+.tk-empty > .tk-loop {
+    position: static;
+    flex: none;
+    width: 48px;
+    height: 32px;
+}
+
+.tk-empty > .tk-loop path {
+    stroke-dashoffset: 0;
+    opacity: 0.6;
+}
+
+/* --- contact sheet --- */
+
+.tk-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+    gap: 14px;
+    align-items: start;
+}
+
+.tk-frame {
+    --tk-frame-pad: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-block-end: var(--tk-frame-pad);
+    border-radius: 14px;
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    overflow: hidden;
+    /* frames scrolled out of view are not laid out: an expanded reply full of widgets is heavy */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
+}
+
+.tk-frame[data-current] {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tk-accent) 55%, transparent);
+}
+
+/* the film edge: a row of perforations above the frame number */
+.tk-frame__band {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 14px var(--tk-frame-pad) 8px 6px;
+    background: var(--tk-surface-2);
+}
+
+.tk-frame__band::before {
+    content: '';
+    position: absolute;
+    inset: 3px 6px auto;
+    height: 6px;
+    border-radius: 2px;
+    background: radial-gradient(circle, var(--tk-bg) 0 2px, transparent 2.5px) 0 0 / 12px 6px repeat-x;
+    pointer-events: none;
+}
+
+.tk-frame__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.tk-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.76em;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    color: var(--tk-text);
+    background: var(--tk-surface);
+}
+
+.tk-tag--live {
+    color: var(--tk-text);
+    background: color-mix(in oklab, var(--tk-accent) 11%, transparent);
+}
+
+.tk-tag--live i {
+    color: var(--tk-accent);
+}
+
+.tk-frame__words {
+    font-family: var(--tk-mono);
+    font-size: 0.74em;
+    font-variant-numeric: tabular-nums;
+    color: var(--tk-text);
+    white-space: nowrap;
+}
+
+.tk-frame__text.mes_text {
+    padding: 0 var(--tk-frame-pad);
+    font-size: 0.95em;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+}
+
+/* SillyTavern hides the browser's own quote marks only inside .mes; the take already has its own. */
+.tk-frame__text q::before,
+.tk-frame__text q::after {
+    content: '';
+}
+
+.tk-frame__text > :first-child {
+    margin-block-start: 0;
+}
+
+.tk-frame__text > :last-child {
+    margin-block-end: 0;
+}
+
+.tk-frame__text.is-clamped {
+    max-height: calc(1.5em * 9);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent);
+    mask-image: linear-gradient(to bottom, #000 62%, transparent);
+}
+
+.tk-frame__note {
+    margin: 0 var(--tk-frame-pad);
+    min-height: 2.2em;
+    padding: 6px 10px;
+    border: none;
+    border-inline-start: 2px solid color-mix(in oklab, var(--tk-marker) 55%, transparent);
+    border-radius: 0 8px 8px 0;
+    font: inherit;
+    font-size: 0.86em;
+    font-style: italic;
+    line-height: 1.4;
+    color: var(--tk-text);
+    background: transparent;
+    resize: none;
+    overflow: hidden;
+}
+
+.tk-frame__note::placeholder {
+    color: var(--tk-muted);
+}
+
+.tk-frame__note:focus-visible {
+    outline: 2px solid var(--tk-accent);
+    outline-offset: 0;
+    background: var(--tk-surface);
+}
+
+.tk-frame__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 0 calc(var(--tk-frame-pad) - 4px);
+}
+
+.tk-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 9px;
+    border: none;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 0.82em;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--tk-muted);
+    background: transparent;
+    cursor: pointer;
+    transition-property: background-color, color, scale;
+    transition-duration: 150ms;
+}
+
+.tk-act--main {
+    color: var(--tk-text);
+    background: color-mix(in oklab, var(--tk-accent) 15%, transparent);
+}
+
+.tk-act.is-done {
+    color: var(--tk-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-act:hover {
+        color: var(--tk-text);
+        background: var(--tk-surface-2);
+    }
+
+    .tk-act--main:hover {
+        background: color-mix(in oklab, var(--tk-accent) 28%, transparent);
+    }
+}
+
+/* --- compare --- */
+
+.tk-cmp,
+.tk-spl {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tk-cmp__picks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border-radius: 14px;
+    background: var(--tk-surface);
+}
+
+.tk-cmp__picks > .tk-iconbtn {
+    align-self: flex-start;
+    margin-inline-start: 28px;
+}
+
+.tk-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.tk-pick__label {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    font-family: var(--tk-mono);
+    font-size: 0.8em;
+    font-weight: 700;
+}
+
+.tk-pick__label--a {
+    color: var(--tk-text);
+    background: color-mix(in oklab, var(--tk-marker) 26%, transparent);
+}
+
+.tk-pick__label--b {
+    color: var(--tk-text);
+    background: color-mix(in oklab, var(--tk-accent) 30%, transparent);
+}
+
+.tk-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+
+.tk-pill {
+    position: relative;
+    min-width: 40px;
+    min-height: 32px;
+    padding: 2px 8px;
+    border: none;
+    border-radius: 9px;
+    font-family: var(--tk-mono);
+    font-size: 0.86em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--tk-muted);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    cursor: pointer;
+    transition-property: background-color, color, box-shadow, scale;
+    transition-duration: 150ms;
+}
+
+.tk-pill[data-star]::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1.5px solid var(--tk-marker);
+}
+
+.tk-pill[data-used] {
+    box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--tk-accent) 70%, transparent), inset 0 0 0 1px var(--tk-line);
+}
+
+.tk-pill[aria-pressed="true"] {
+    color: var(--tk-text);
+    background: var(--tk-surface-2);
+    box-shadow: inset 0 0 0 1.5px var(--tk-accent);
+}
+
+.tk-pill:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-pill:hover:not(:disabled):not([aria-pressed="true"]) {
+        color: var(--tk-text);
+        background: var(--tk-surface);
+    }
+}
+
+.tk-cmp__stat {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+
+.tk-venn {
+    flex: none;
+    width: 72px;
+    height: 36px;
+    overflow: visible;
+}
+
+.tk-venn circle {
+    cx: var(--cx);
+    stroke-width: 1.5;
+    transition: cx 500ms var(--tk-ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+        .tk-venn circle {
+            cx: 36px;
+        }
+    }
+}
+
+.tk-venn__a {
+    fill: color-mix(in oklab, var(--tk-marker) 28%, transparent);
+    stroke: var(--tk-marker);
+}
+
+.tk-venn__b {
+    fill: color-mix(in oklab, var(--tk-accent) 28%, transparent);
+    stroke: var(--tk-accent);
+}
+
+.tk-cmp__nums {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.tk-cmp__nums strong {
+    font-size: 0.95em;
+    font-variant-numeric: tabular-nums;
+}
+
+.tk-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.78em;
+}
+
+.tk-legend__del,
+.tk-legend__add {
+    padding: 0 6px;
+    border-radius: 4px;
+}
+
+.tk-legend__del {
+    text-decoration: line-through;
+    text-decoration-color: var(--tk-marker);
+    text-decoration-thickness: 2px;
+    background: color-mix(in oklab, var(--tk-marker) 14%, transparent);
+}
+
+.tk-legend__add {
+    background: color-mix(in oklab, var(--tk-accent) 18%, transparent);
+}
+
+.tk-cmp__only {
+    margin-inline-start: auto;
+}
+
+.tk-cmp__text {
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 0.95em;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+}
+
+/* Themes restyle <del>/<ins> in chat text, some with !important (Bujo greys every del out), so these are pinned down. */
+.tk-cmp__text del.tk-del {
+    color: var(--tk-text) !important;
+    font: inherit;
+    opacity: 1 !important;
+    text-decoration: line-through;
+    text-decoration-color: var(--tk-marker) !important;
+    text-decoration-thickness: 2px;
+    background: color-mix(in oklab, var(--tk-marker) 10%, transparent);
+    border-radius: 3px;
+}
+
+.tk-cmp__text ins.tk-add {
+    color: var(--tk-text) !important;
+    font: inherit;
+    opacity: 1 !important;
+    text-decoration: none;
+    background: color-mix(in oklab, var(--tk-accent) 15%, transparent);
+    border-radius: 3px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.tk-gap {
+    margin: 0 2px;
+    padding: 1px 8px;
+    border: none;
+    border-radius: 999px;
+    font: inherit;
+    font-family: var(--tk-mono);
+    font-size: 0.78em;
+    color: var(--tk-muted);
+    background: var(--tk-surface-2);
+    cursor: pointer;
+}
+
+/* --- splice --- */
+
+.tk-hint {
+    margin: 0;
+    font-size: 0.86em;
+    line-height: 1.4;
+    color: var(--tk-muted);
+    text-wrap: pretty;
+}
+
+.tk-paras,
+.tk-reel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tk-para {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 0.92em;
+    line-height: 1.5;
+    text-align: start;
+    color: var(--tk-text);
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    cursor: pointer;
+    transition-property: background-color, box-shadow;
+    transition-duration: 150ms;
+}
+
+.tk-para__text {
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+/* a markup block in Splice: a label and the bit of text it holds, never its source */
+.tk-piece--block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+}
+
+.tk-piece__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 6px;
+    font-size: 0.8em;
+    background: var(--tk-surface-2);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+}
+
+.tk-piece__tag code {
+    padding: 0;
+    font-family: var(--tk-mono);
+    font-size: 1em;
+    color: inherit;
+    background: none;
+    border: 0;
+}
+
+.tk-piece__gist {
+    min-width: 0;
+    font-style: italic;
+    color: var(--tk-muted);
+    overflow-wrap: anywhere;
+}
+
+.tk-cmp__prose {
+    margin: 0;
+}
+
+.tk-para__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78em;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--tk-muted);
+}
+
+.tk-para[aria-pressed="true"] {
+    background: color-mix(in oklab, var(--tk-accent) 12%, transparent);
+    box-shadow: inset 3px 0 0 var(--tk-accent), inset 0 0 0 1px color-mix(in oklab, var(--tk-accent) 40%, transparent);
+}
+
+:dir(rtl) .tk-para[aria-pressed="true"] {
+    box-shadow: inset -3px 0 0 var(--tk-accent), inset 0 0 0 1px color-mix(in oklab, var(--tk-accent) 40%, transparent);
+}
+
+.tk-para[aria-pressed="true"] .tk-para__state {
+    color: var(--tk-text);
+}
+
+.tk-para[aria-pressed="true"] .tk-para__state i {
+    color: var(--tk-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tk-para:hover:not([aria-pressed="true"]) {
+        box-shadow: inset 0 0 0 1px var(--tk-line-strong);
+    }
+}
+
+.tk-reel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-block-start: 6px;
+}
+
+.tk-reel__head h4 {
+    margin: 0;
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--tk-muted);
+}
+
+.tk-reel__count {
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+    color: var(--tk-muted);
+}
+
+.tk-reel {
+    gap: 14px;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--tk-surface-2);
+}
+
+.tk-reel__empty {
+    padding: 8px;
+    font-size: 0.88em;
+    color: var(--tk-text);
+    text-align: center;
+}
+
+.tk-reel__item {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: start;
+    gap: 10px;
+    padding: 8px 6px 8px 8px;
+    border-radius: 10px;
+    background: var(--tk-bg);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+}
+
+/* a strip of splicing tape between two pieces */
+.tk-reel__item + .tk-reel__item::before {
+    content: '';
+    position: absolute;
+    inset-block-start: -11px;
+    inset-inline-start: 50%;
+    width: 34px;
+    height: 8px;
+    translate: -50% 0;
+    border-radius: 2px;
+    background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--tk-accent) 55%, transparent) 0 3px, transparent 3px 6px);
+    opacity: 0.8;
+    pointer-events: none;
+}
+
+.tk-reel__from {
+    display: grid;
+    place-items: center;
+    min-width: 34px;
+    height: 26px;
+    border-radius: 6px;
+    font-family: var(--tk-mono);
+    font-size: 0.8em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    background: var(--tk-surface-2);
+}
+
+.tk-reel__text {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 2px 0 0;
+    font-size: 0.9em;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.tk-reel__acts {
+    display: flex;
+    gap: 2px;
+}
+
+@container tk-viewer (max-width: 460px) {
+    .tk-reel__item {
+        grid-template-columns: auto 1fr;
+    }
+
+    .tk-reel__acts {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+    }
+
+    .tk-tab {
+        flex-direction: column;
+        gap: 2px;
+        font-size: 0.8em;
+    }
+}
+
+.tk-spl__edit summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    font-size: 0.88em;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tk-spl__ta {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 8em;
+    margin-block-start: 6px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--tk-text);
+    background: var(--tk-surface);
+    box-shadow: inset 0 0 0 1px var(--tk-line);
+    resize: vertical;
+}
+
+.tk-spl__ta:focus-visible {
+    outline: 2px solid var(--tk-accent);
+    outline-offset: 0;
+}
+
+.tk-spl__save {
+    align-self: flex-end;
+    min-height: 40px;
+    padding-inline: 16px;
+}
+
+/* ================= reduced motion ================= */
+
+@media (prefers-reduced-motion: reduce) {
+    .tk-loop path,
+    .tk-chip,
+    .tk-chip__tick,
+    .tk-venn circle,
+    .tk-toggle.tk-toggle::before,
+    .tk-switch__input.tk-switch__input::before {
+        transition-duration: 0ms !important;
+    }
+
+    .tk-hero:hover .tk-hero__mark .tk-loop path {
+        animation: none !important;
+    }
+
+    .tk-btn:active,
+    .tk-iconbtn:active,
+    .tk-chip:active,
+    .tk-pill:active,
+    .tk-act:active {
+        scale: 1;
+    }
+}
