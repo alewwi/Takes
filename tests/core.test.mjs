@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
     CHIPS, buildNote, excerpt, normalizeCustomChips, topChips,
-    getMeta, setMeta, META_KEY, blindRun, offerReached,
+    getMeta, setMeta, META_KEY, blindRun, offerReached, renumberFrom,
     splitParagraphs, joinPieces, tokenize, diffWords, readableRuns, similarity, countWords, clampInt,
     segments, proseOf, previewOf,
 } from '../src/core.js';
@@ -432,6 +432,40 @@ test('a note is offered every N blind swipes, also when a request brings several
     assert.deepEqual(offers(0, one), []);
     assert.deepEqual(offers(2, [[1, 4]]), [4]);
     assert.deepEqual(offers(2, [[2, 2]]), []); // nothing landed
+});
+
+test('names go into a note as they are, whatever signs and spelling are used', () => {
+    const custom = [{ id: 'cx', label: 'x', text: 'Let {{char}} and {user} talk, {{ User }} first' }];
+    const note = buildNote({ chips: ['cx', 'ooc'], custom, names: { user: 'Vera', char: 'A$&B' } });
+    assert.ok(note.includes('- Let A$&B and Vera talk, Vera first'));
+    assert.ok(note.includes('true to A$&B\'s personality'));
+});
+
+test('a macro standing in a rejected take is not run from the quote', () => {
+    const note = buildNote({ rejected: ['He wrote {{setvar::mood::bad}} and {{{left}}}.'] });
+    assert.ok(!note.includes('{{'));
+    assert.ok(note.includes('setvar::mood::bad'));
+});
+
+test('marks of the shown take reach msg.extra also when swipe_id is missing or a string', () => {
+    for (const [swipe_id, i] of [[undefined, 0], [null, 0], ['1', 1], [1, 1]]) {
+        const msg = { mes: 'x', extra: {}, swipe_id, swipes: ['a', 'b'] };
+        assert.equal(setMeta(msg, i, { star: true }), true);
+        assert.equal(msg.extra[META_KEY].star, true);
+        assert.equal(getMeta(msg, i).star, true);
+        assert.equal(getMeta(msg, 1 - i).star, undefined);
+    }
+});
+
+test('"spliced from" follows the numbers after a take is deleted', () => {
+    const take = (from) => ({ extra: { [META_KEY]: { made: 'splice', from } } });
+    const msg = { swipes: ['a', 'b', 'c', 'd'], swipe_id: 3, ...take([0, 2]), swipe_info: [{ extra: {} }, null, {}, take([0, 2])] };
+    renumberFrom(msg, 1);
+    assert.deepEqual(msg.extra[META_KEY].from, [0, 1]);
+    assert.deepEqual(msg.swipe_info[3].extra[META_KEY].from, [0, 1]);
+    renumberFrom(msg, 0);
+    assert.deepEqual(msg.extra[META_KEY].from, [0]);
+    for (const bad of [null, undefined, {}, { swipe_info: 'x' }]) renumberFrom(bad, 0);
 });
 
 test('clampInt', () => {

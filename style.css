@@ -19,6 +19,18 @@
     --tk-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Many themes have a see-through window color, often with blur turned off: the chat would show through
+   the sheet, letter over letter. Same color, but solid, for what opens on top of the chat. */
+@supports (color: rgb(from red r g b / 1)) {
+    #tk-dock {
+        --tk-bg: rgb(from var(--SmartThemeBlurTintColor, rgb(23 23 23)) r g b / 1);
+    }
+
+    dialog.popup.tk-popup {
+        background-color: rgb(from var(--SmartThemeBlurTintColor, rgb(23 23 23)) r g b / 1);
+    }
+}
+
 .tk-panel .sr-only {
     position: absolute;
     width: 1px;

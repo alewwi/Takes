@@ -45,7 +45,7 @@ export function normalizeCustomChips(list) {
         seen.add(id);
         out.push({ id, label, text });
     }
-    return out.slice(0, 40);
+    return out.slice(0, 200);
 }
 
 function slotId(slot, seen) {
@@ -64,7 +64,11 @@ export function excerpt(text, max = 240) {
     return (space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.!?…-]+$/, '') + '…';
 }
 
-const fill = (s, names) => s.replaceAll('{user}', names.user || 'the user').replaceAll('{char}', names.char || 'the character');
+// SillyTavern's own spelling, {{user}}, works too. Replaced by a function: a "$&" in a name must stay as it is.
+const fill = (s, names) => s.replace(/\{\{\s*(user|char)\s*\}\}|\{(user|char)\}/gi, (_, a, b) => names[(a || b).toLowerCase()]);
+
+// SillyTavern runs macros in the note. A quoted take must not set off one that stands in its text.
+const noMacros = (s) => s.replace(/\{(?=\{)/g, '{ ');
 
 /**
  * The note that goes into the prompt for exactly one swipe.
@@ -112,7 +116,7 @@ export function buildNote({ chips = [], custom = [], free = '', rejected = [], e
     }
     if (quotes.length) {
         lines.push('Rejected versions. Do not reuse their wording or their events:');
-        quotes.forEach((q, i) => lines.push(`${i + 1}. "${q.replace(/"/g, '\'')}"`));
+        quotes.forEach((q, i) => lines.push(`${i + 1}. "${noMacros(q).replace(/"/g, '\'')}"`));
     }
     lines.push('Keep the language and formatting of the story. Do not mention this note in the reply.');
     if (nonce) lines.push(`[take ${nonce}]`);
@@ -136,9 +140,12 @@ export const META_KEY = 'takes';
 // The shown take keeps its data in message.extra; SillyTavern copies it into swipe_info when the
 // user swipes away. Other takes keep theirs in swipe_info[i].extra. Reads and writes go to both
 // places for the shown take, so neither copy goes stale.
+// Old chats may have no swipe_id, or have it as a string.
+const isShown = (msg, i) => i === Number(msg.swipe_id ?? 0);
+
 export function getMeta(msg, i) {
     if (!msg) return {};
-    const src = i === msg.swipe_id ? msg.extra : msg.swipe_info?.[i]?.extra;
+    const src = isShown(msg, i) ? msg.extra : msg.swipe_info?.[i]?.extra;
     const m = src?.[META_KEY];
     return m && typeof m === 'object' ? m : {};
 }
@@ -160,8 +167,18 @@ export function setMeta(msg, i, patch) {
         if (!msg.swipe_info[k] || typeof msg.swipe_info[k] !== 'object') msg.swipe_info[k] = { send_date: msg.send_date, extra: {} };
     }
     write(msg.swipe_info[i]);
-    if (i === msg.swipe_id) write(msg);
+    if (isShown(msg, i)) write(msg);
     return true;
+}
+
+/** Take number `gone` was deleted: "spliced from 02, 05" on the other takes must follow the new numbers. */
+export function renumberFrom(msg, gone) {
+    const holders = [msg, ...(Array.isArray(msg?.swipe_info) ? msg.swipe_info : [])];
+    for (const holder of holders) {
+        const meta = holder?.extra?.[META_KEY];
+        if (!Array.isArray(meta?.from)) continue;
+        meta.from = meta.from.filter(i => i !== gone).map(i => (i > gone ? i - 1 : i));
+    }
 }
 
 /**

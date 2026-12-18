@@ -16,7 +16,8 @@ const EQ_KEEP = 6;
 export async function openViewer(api, mesId, opts = {}) {
     const c = api.ctx();
     const msg = api.msg(mesId);
-    if (!msg || msg.is_user || !Array.isArray(msg.swipes) || !msg.swipes.length) return;
+    if (!msg || msg.is_user) return;
+    if (!Array.isArray(msg.swipes) || !msg.swipes.length) { api.toast('info', tr('pickTwo')); return; }
 
     const cur = () => Number(msg.swipe_id ?? 0);
     const n = () => msg.swipes.length;
@@ -61,6 +62,10 @@ export async function openViewer(api, mesId, opts = {}) {
 
     let popup = null;
     const root = h('div', { class: 'tk-viewer' });
+    // SillyTavern's page-wide keys must not reach the chat from here: Ctrl+Enter would regenerate the reply.
+    root.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || (e.key === 'Enter' && (e.ctrlKey || e.altKey || e.metaKey))) e.stopPropagation();
+    });
     const body = h('div', { class: 'tk-viewer__body' });
 
     const gone = () => {

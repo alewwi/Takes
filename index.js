@@ -3,7 +3,7 @@
 // a new take out of paragraphs from several. Never sends a request of its own: the note rides
 // along with the swipe the user asked for, and only with that one.
 
-import { CHIPS, META_KEY, blindRun, buildNote, normalizeCustomChips, offerReached, randomNonce, setMeta, topChips } from './src/core.js';
+import { CHIPS, META_KEY, blindRun, buildNote, normalizeCustomChips, offerReached, randomNonce, renumberFrom, setMeta, topChips } from './src/core.js';
 import * as dock from './src/dock.js';
 import { setLanguage, tr } from './src/i18n.js';
 import { renderSettings } from './src/settings.js';
@@ -39,6 +39,8 @@ function getSettings() {
                 : typeof s[k] !== typeof v;
         if (s[k] === undefined || wrong) s[k] = structuredClone(v);
     }
+    // Half-filled notes are fine, anything else in the list would break the settings panel.
+    if (s.custom.some(c => !c || typeof c !== 'object')) s.custom = s.custom.filter(c => c && typeof c === 'object');
     if (!['gesture', 'always', 'off'].includes(s.guard)) s.guard = DEFAULTS.guard;
     s.quoteTakes = clamp(s.quoteTakes, 1, 5, DEFAULTS.quoteTakes);
     s.quoteChars = clamp(s.quoteChars, 80, 600, DEFAULTS.quoteChars);
@@ -163,6 +165,7 @@ function openNote(mesId = lastId()) {
         rejected: s.noRepeat,
         hasRejected: s.noRepeat && hasRejected,
         cost: async (state) => tokens(noteFor(mesId, state)),
+        canGo: () => { if (idle()) return true; refuse(); return false; },
         onGo: (state) => shootWithNote(mesId, state),
     });
 }
@@ -311,9 +314,17 @@ function watch() {
     if (!es?.on || !et) return;
     es.on(et.MESSAGE_SWIPED, onSwiped);
     es.on(et.MESSAGE_RECEIVED, onReceived);
+    if (et.MESSAGE_SWIPE_DELETED) {
+        es.on(et.MESSAGE_SWIPE_DELETED, (d) => {
+            offerDue = null;
+            // SillyTavern saves the chat right after this event.
+            renumberFrom(ctx().chat[Number(d?.messageId)], Number(d?.swipeId));
+        });
+    }
     // Before the interceptor of this generation runs: a leftover from a reply that never landed must not stick.
     if (et.GENERATION_STARTED) es.on(et.GENERATION_STARTED, (_type, _opts, dryRun) => { if (!dryRun) applied = null; });
     for (const name of ['GENERATION_ENDED', 'GENERATION_STOPPED']) if (et[name]) es.on(et[name], name === 'GENERATION_STOPPED' ? () => { offerDue = null; onEnded(); } : onEnded);
+    for (const name of ['GENERATION_ENDED', 'GENERATION_STOPPED']) if (et[name]) es.on(et[name], () => setTimeout(payOwedSave, 700));
     for (const name of ['CHAT_CHANGED', 'MESSAGE_SENT', 'MESSAGE_DELETED']) {
         if (et[name]) es.on(et[name], () => { offerDue = null; pending = null; applied = null; if (name === 'CHAT_CHANGED') setPrompt(''); dock.close(); });
     }
@@ -321,13 +332,13 @@ function watch() {
 
 /* ---------- guard, long press and right click on the swipe arrow ---------- */
 
-
 let swallowClick = false;
 let pressTimer = null;
 let pressAt = null;
 
-function askGuard() {
+function askGuard(byKey = false) {
     dock.bar({
+        focus: byKey,
         text: tr('guard'),
         actions: [
             { label: tr('guardYes'), icon: 'fa-check', primary: true, fn: () => shootTake(lastId()) },
@@ -377,9 +388,31 @@ function onClickCapture(e) {
     askGuard();
 }
 
+/** The right arrow key swipes too. The same conditions as SillyTavern's own, so we ask only where it would swipe. */
+function onArrowKey(e) {
+    if (e.key !== 'ArrowRight' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    const s = getSettings();
+    if (!s.enabled || s.guard !== 'always') return;
+    const at = document.activeElement;
+    const chatInput = document.getElementById('send_textarea');
+    if (chatInput?.value || (at !== chatInput && at?.matches?.('input, textarea, select, video, [contenteditable="true"]'))) return;
+    if (at?.closest?.('#tk-dock') || ctx().Popup?.util?.isPopupOpen?.()) return;
+    for (const id of ['character_popup', 'shadow_select_chat_popup']) {
+        const box = document.getElementById(id);
+        if (box && getComputedStyle(box).display !== 'none') return;
+    }
+    if (document.body.classList.contains('nGY2_body_scrollbar') || !swipeWouldGenerate()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    askGuard(true);
+}
+
 function onContextMenu(e) {
     if (!getSettings().enabled || !arrowOf(e.target) || !canNote(lastId())) return;
     e.preventDefault();
+    // Android sends this for a long press as well, next to our own timer: one sheet, not two.
+    cancelPress();
+    if (dock.isOpen('sheet')) return;
     openNote(lastId());
 }
 
@@ -389,7 +422,7 @@ function onPointerDown(e) {
     pressAt = { x: e.clientX, y: e.clientY };
     pressTimer = setTimeout(() => {
         pressTimer = null;
-        if (!canNote(lastId())) return;
+        if (!canNote(lastId()) || dock.isOpen('sheet')) return;
         swallowClick = true;
         setTimeout(() => { swallowClick = false; }, 1200);
         navigator.vibrate?.(12);
@@ -482,8 +515,19 @@ async function saveNow(mesId, msg) {
     }
 }
 
+// A mark set while a reply is being written waits for its end: until then the chat holds a half-written take.
+let owedSave = null;
+
+function payOwedSave() {
+    if (!owedSave || generating()) return;
+    const { mesId, msg } = owedSave;
+    owedSave = null;
+    saveSoon(mesId, msg);
+}
+
 function saveSoon(mesId, msg) {
     if (!stillInChat(mesId, msg)) return;
+    if (generating()) { owedSave = { mesId, msg }; return; }
     if (stSaveDebounced) stSaveDebounced();
     else saveNow(mesId, msg);
 }
@@ -572,6 +616,9 @@ async function addTake(mesId, text, meta) {
     if (c.chatMetadata) c.chatMetadata.tainted = true;
     // The new take is saved even if showing it fails: it must not live only in memory.
     if (!(await showTake(mesId, idx))) await saveNow(mesId, msg);
+    // And once more a second later: Windows may hold the chat file for a moment (antivirus, indexing), and then
+    // SillyTavern's save fails without telling us. A spliced take can't be shot again.
+    saveSoon(mesId, msg);
     return idx;
 }
 
@@ -632,6 +679,7 @@ function init() {
     document.addEventListener('swiped-left', onSwipedLeft, true);
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('keydown', onArrowKey, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     for (const t of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(t, cancelPress, true);
 }

@@ -13,6 +13,12 @@ let onCloseCb = null;
 function ensure() {
     if (el?.isConnected) return el;
     el = h('div', { id: 'tk-dock', hidden: true });
+    // Keys pressed here are not for the chat: SillyTavern listens on the whole page, where the right arrow
+    // swipes, Ctrl+Enter regenerates the reply (dropping its takes) and Escape stops a generation.
+    el.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        if (e.key !== 'Tab') e.stopPropagation();
+    });
     document.body.append(el);
     window.addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
@@ -70,7 +76,8 @@ function show(kind, node) {
 /* ---------- small bar ---------- */
 
 /**
- * @param {{text: string, actions: {label: string, icon?: string, primary?: boolean, fn: () => void}[], hideAfter?: number}} o
+ * @param {{text: string, actions: {label: string, icon?: string, primary?: boolean, fn: () => void}[], hideAfter?: number, focus?: boolean}} o
+ *   focus: the bar answers a key press, so the main button takes the focus
  */
 export function bar(o) {
     if (isOpen('sheet')) return;
@@ -84,7 +91,9 @@ export function bar(o) {
             title: a.aria || null,
             onclick: () => { close(); a.fn?.(); },
         }, a.icon ? icon(a.icon) : null, a.label ? h('span', {}, a.label) : null))));
+    if (o.focus && !isOpen()) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     show('bar', node);
+    if (o.focus) node.querySelector('.tk-btn--primary')?.focus({ preventScroll: true });
     if (o.hideAfter) barTimer = setTimeout(() => { if (mode === 'bar') close(); }, o.hideAfter);
 }
 
@@ -98,6 +107,7 @@ export function bar(o) {
  * @param {boolean} o.rejected default for "show the rejected takes"
  * @param {boolean} o.hasRejected whether there is anything to show
  * @param {(state) => Promise<number>} o.cost tokens the note will add
+ * @param {() => boolean} o.canGo asked before closing: on false the sheet stays with everything picked
  * @param {(state) => void} o.onGo
  */
 export function sheet(o) {
@@ -143,7 +153,8 @@ export function sheet(o) {
     const go = h('button', { type: 'button', class: 'tk-btn tk-btn--primary tk-go', onclick: () => fire() },
         icon('fa-clapperboard'), h('span', {}, tr('nGo')));
 
-    const node = h('section', { class: 'tk-sheet-card', role: 'dialog', 'aria-labelledby': titleId },
+    // tabindex: a click on an empty spot keeps the focus here, not on the page behind.
+    const node = h('section', { class: 'tk-sheet-card', tabindex: '-1', role: 'dialog', 'aria-labelledby': titleId },
         h('header', { class: 'tk-sheet-card__head' },
             h('div', {},
                 h('h3', { id: titleId, class: 'tk-sheet-card__title' }, icon('fa-clapperboard'), ' ', tr('nTitle')),
@@ -164,8 +175,7 @@ export function sheet(o) {
                 go)));
 
     node.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fire(); }
+        if (e.key === 'Enter' && !e.repeat && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fire(); }
     });
 
     let costSeq = 0;
@@ -183,6 +193,7 @@ export function sheet(o) {
     const snapshot = () => ({ chips: [...state.chips], free: state.free.trim(), rejected: state.rejected });
 
     function fire() {
+        if (o.canGo && !o.canGo()) return;
         const s = snapshot();
         close();
         o.onGo(s);
