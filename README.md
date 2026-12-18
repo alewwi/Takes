@@ -15,7 +15,7 @@
 
 Пометки, которые вы чаще ставите этой карточке, собираются в ряд «Часто для…» наверху. В настройках можно добавить свои кнопки.
 
-Если свайпнуть два раза подряд без пометки, над полем ввода появится подсказка: «Подсказать модели, что не так?» Число свайпов меняется в настройках, 0 — не подсказывать.
+Если свайпнуть два раза подряд без пометки, над полем ввода появится подсказка: «Подсказать модели, что не так?» Число свайпов меняется в настройках, 0 — не подсказывать. Свайпы считаются по самому чату, поэтому счёт не сбивается после перезагрузки страницы.
 
 ## Окно дублей
 
@@ -90,7 +90,7 @@ Right-click the swipe arrow (on a phone, hold your finger on it) or pick "New ta
 
 The notes you use most for a card gather in an "Often for…" row at the top. You can add your own buttons in the settings.
 
-After two plain swipes in a row, a hint offers to add a note. The number is in the settings; 0 turns it off.
+After two plain swipes in a row, a hint offers to add a note. The number is in the settings; 0 turns it off. Swipes are counted from the chat itself, so a page reload does not reset the count.
 
 ## Takes window
 

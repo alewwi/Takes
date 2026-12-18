@@ -3,7 +3,7 @@
 // a new take out of paragraphs from several. Never sends a request of its own: the note rides
 // along with the swipe the user asked for, and only with that one.
 
-import { CHIPS, META_KEY, buildNote, normalizeCustomChips, randomNonce, setMeta, topChips } from './src/core.js';
+import { CHIPS, META_KEY, blindRun, buildNote, normalizeCustomChips, offerReached, randomNonce, setMeta, topChips } from './src/core.js';
 import * as dock from './src/dock.js';
 import { setLanguage, tr } from './src/i18n.js';
 import { renderSettings } from './src/settings.js';
@@ -250,13 +250,9 @@ function setPrompt(text) {
 
 /* ---------- events ---------- */
 
-let streak = { chatId: null, mesId: -1, count: 0 };
-let offerDue = false;
-
-function resetStreak() {
-    streak = { chatId: null, mesId: -1, count: 0 };
-    offerDue = false;
-}
+// A plain swipe on its way: { chatId, mesId, takes, run } as they were before it. The swipes themselves are
+// counted from the chat (blindRun), not here: a counter in memory would start over after every reload.
+let offerDue = null;
 
 function onSwiped(mesId) {
     const c = ctx();
@@ -266,12 +262,8 @@ function onSwiped(mesId) {
     // (the old take keeps its own copy in swipe_info).
     if (Number(msg.swipe_id) >= msg.swipes.length) {
         if (msg.extra && typeof msg.extra === 'object') delete msg.extra[META_KEY];
-        const s = getSettings();
-        const id = chatId();
-        if (pending) return; // a take with a note is not a "blind" swipe
-        if (streak.chatId !== id || streak.mesId !== Number(mesId)) streak = { chatId: id, mesId: Number(mesId), count: 0 };
-        streak.count++;
-        offerDue = s.enabled && s.offerAfter > 0 && streak.count >= s.offerAfter;
+        // a take with a note is not a "blind" swipe
+        offerDue = pending ? null : { chatId: chatId(), mesId: Number(mesId), takes: msg.swipes.length, run: blindRun(msg) };
     }
 }
 
@@ -290,14 +282,19 @@ function onEnded() {
     // `applied` stays: with streaming, MESSAGE_RECEIVED comes after GENERATION_ENDED.
     // It is dropped when the next generation starts.
     if (!offerDue) return;
-    offerDue = false;
-    streak.count = 0;
     setTimeout(() => {
+        const due = offerDue;
         const id = lastId();
-        if (!canNote(id) || !idle() || dock.isOpen()) return;
+        if (!due || due.chatId !== chatId() || due.mesId !== id || !idle()) return;
         const msg = ctx().chat[id];
+        // The new take is not here yet (a request of another extension ended first) or never came.
+        if (!Array.isArray(msg?.swipes) || msg.swipes.length <= due.takes) return;
+        offerDue = null;
+        const s = getSettings();
+        if (!s.enabled || !offerReached(due.run, blindRun(msg), s.offerAfter)) return;
+        if (!canNote(id) || dock.isOpen()) return;
         dock.bar({
-            text: tr('offer', Array.isArray(msg.swipes) ? msg.swipes.length : 1),
+            text: tr('offer', msg.swipes.length),
             actions: [
                 { label: tr('offerBtn'), icon: 'fa-pen-nib', primary: true, fn: () => openNote(id) },
                 { aria: tr('dismiss'), icon: 'fa-xmark', quiet: true },
@@ -316,9 +313,9 @@ function watch() {
     es.on(et.MESSAGE_RECEIVED, onReceived);
     // Before the interceptor of this generation runs: a leftover from a reply that never landed must not stick.
     if (et.GENERATION_STARTED) es.on(et.GENERATION_STARTED, (_type, _opts, dryRun) => { if (!dryRun) applied = null; });
-    for (const name of ['GENERATION_ENDED', 'GENERATION_STOPPED']) if (et[name]) es.on(et[name], name === 'GENERATION_STOPPED' ? () => { offerDue = false; onEnded(); } : onEnded);
+    for (const name of ['GENERATION_ENDED', 'GENERATION_STOPPED']) if (et[name]) es.on(et[name], name === 'GENERATION_STOPPED' ? () => { offerDue = null; onEnded(); } : onEnded);
     for (const name of ['CHAT_CHANGED', 'MESSAGE_SENT', 'MESSAGE_DELETED']) {
-        if (et[name]) es.on(et[name], () => { resetStreak(); pending = null; applied = null; if (name === 'CHAT_CHANGED') setPrompt(''); dock.close(); });
+        if (et[name]) es.on(et[name], () => { offerDue = null; pending = null; applied = null; if (name === 'CHAT_CHANGED') setPrompt(''); dock.close(); });
     }
 }
 

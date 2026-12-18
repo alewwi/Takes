@@ -164,6 +164,27 @@ export function setMeta(msg, i, patch) {
     return true;
 }
 
+/**
+ * How many times in a row the reply was swiped without telling the model anything, counted back from its last take.
+ * Read from the takes stored in the chat, so a page reload or an old chat loses nothing.
+ * A take shot with a note ends the run; a spliced take is not a swipe and is skipped, and so is the very first reply.
+ */
+export function blindRun(msg) {
+    const n = Array.isArray(msg?.swipes) ? msg.swipes.length : 0;
+    let run = 0;
+    for (let i = n - 1; i > 0; i--) {
+        const { made } = getMeta(msg, i);
+        if (made === 'note') break;
+        if (made !== 'splice') run++;
+    }
+    return run;
+}
+
+/** The run went over another full `every` swipes: time to offer a note (again). */
+export function offerReached(before, now, every) {
+    return every > 0 && Math.floor(now / every) > Math.floor(before / every);
+}
+
 function structuredCloneSafe(v) {
     return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
 }

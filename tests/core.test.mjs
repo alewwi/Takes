@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
     CHIPS, buildNote, excerpt, normalizeCustomChips, topChips,
-    getMeta, setMeta, META_KEY,
+    getMeta, setMeta, META_KEY, blindRun, offerReached,
     splitParagraphs, joinPieces, tokenize, diffWords, readableRuns, similarity, countWords, clampInt,
     segments, proseOf, previewOf,
 } from '../src/core.js';
@@ -403,6 +403,35 @@ test('readable runs keep a common word that ends a paragraph or starts the text'
 test('countWords counts words in any script', () => {
     assert.equal(countWords('Привет, мир! it\'s 2 o’clock — ну-ка'), 6);
     assert.equal(countWords(''), 0);
+});
+
+test('blind swipes are counted from the stored takes, so a reload does not start over', () => {
+    const msg = (...made) => ({
+        swipe_id: made.length - 1, extra: {}, swipes: made.map((_, i) => `take ${i}`),
+        swipe_info: made.map(m => ({ extra: m ? { [META_KEY]: { made: m } } : {} })),
+    });
+    assert.equal(blindRun(msg('')), 0); // the first reply is not a swipe
+    assert.equal(blindRun(msg('', '', '')), 2);
+    assert.equal(blindRun(msg('', '', 'note', '')), 1); // a note ends the run
+    assert.equal(blindRun(msg('', '', 'splice', '')), 2); // a splice is not a swipe
+    const viaExtra = msg('', '', 'note');
+    viaExtra.extra = { [META_KEY]: { made: 'note' } };
+    assert.equal(blindRun(viaExtra), 0); // the mark of the shown take lives in msg.extra
+    // the same after the chat went to disk and back, with no swipe_info, and on broken messages
+    const back = JSON.parse(JSON.stringify(msg('', '', '', '')));
+    assert.equal(blindRun(back), 3);
+    assert.equal(blindRun({ swipes: ['a', 'b', 'c'], swipe_id: 0 }), 2);
+    for (const bad of [null, undefined, {}, { swipes: null }, { swipes: [] }]) assert.equal(blindRun(bad), 0);
+});
+
+test('a note is offered every N blind swipes, also when a request brings several takes at once', () => {
+    const offers = (every, steps) => steps.filter(([a, b]) => offerReached(a, b, every)).map(([, b]) => b);
+    const one = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]];
+    assert.deepEqual(offers(2, one), [2, 4]);
+    assert.deepEqual(offers(1, one), [1, 2, 3, 4, 5]);
+    assert.deepEqual(offers(0, one), []);
+    assert.deepEqual(offers(2, [[1, 4]]), [4]);
+    assert.deepEqual(offers(2, [[2, 2]]), []); // nothing landed
 });
 
 test('clampInt', () => {
