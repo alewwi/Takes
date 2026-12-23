@@ -142,7 +142,7 @@ export async function openViewer(api, mesId, opts = {}) {
     const saverFor = (i) => {
         if (!noteSavers.has(i)) {
             noteSavers.set(i, debounce((v) => {
-                if (alive()) api.setMeta(mesId, i, { note: v.trim().slice(0, 500) });
+                if (alive()) api.setMeta(mesId, i, { note: v.trim() });
             }, 500));
         }
         return noteSavers.get(i);
@@ -240,7 +240,6 @@ export async function openViewer(api, mesId, opts = {}) {
             rows: '1',
             placeholder: tr('notePh'),
             'aria-label': tr('noteLabel', i + 1),
-            maxlength: '500',
         });
         note.value = meta.note || '';
         note.addEventListener('input', () => { autosize(note); saverFor(i)(note.value); });

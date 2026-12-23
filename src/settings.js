@@ -24,18 +24,35 @@ export function renderSettings(container, { settings: s, save }) {
             hint ? h('span', { class: 'tk-row__hint' }, hint) : null),
         sw(key, onChange));
 
-    const num = (key, min, max, label, hint) => {
+    // max = Infinity: no ceiling, the field takes any number.
+    const num = (key, min, max, label, hint, extra) => {
         const id = `tk-num-${key}`;
-        const input = h('input', { id, type: 'number', class: 'text_pole tk-num', min, max, step: '1', inputmode: 'numeric', value: s[key] });
+        const input = h('input', { id, type: 'number', class: 'text_pole tk-num', min, max: Number.isFinite(max) ? max : null, step: '1', inputmode: 'numeric', value: s[key] });
         input.addEventListener('change', () => {
-            const v = Math.round(Number(input.value));
+            // An emptied field keeps what was there, not the minimum.
+            const v = input.value.trim() === '' ? NaN : Math.round(Number(input.value));
             s[key] = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : s[key];
             input.value = s[key];
             save();
         });
         return h('div', { class: 'tk-numrow' },
             h('label', { for: id, class: 'tk-numrow__label' }, label, hint ? h('span', { class: 'tk-row__hint' }, hint) : null),
-            input);
+            extra ? extra(input) : input);
+    };
+
+    // "Whole": the model sees every rejected take in full, and the number waits greyed out until it's off.
+    // The same pill as a note button in the sheet: a tick slides in when it's on.
+    const wholeSwitch = (input) => {
+        const pill = h('button', { type: 'button', class: 'tk-chip tk-whole' },
+            h('span', { class: 'tk-chip__tick', 'aria-hidden': 'true' }, icon('fa-check')),
+            h('span', {}, tr('sQuoteWhole')));
+        const sync = () => {
+            pill.setAttribute('aria-pressed', String(Boolean(s.quoteWhole)));
+            input.disabled = Boolean(s.quoteWhole);
+        };
+        pill.addEventListener('click', () => { s.quoteWhole = !s.quoteWhole; sync(); save(); });
+        sync();
+        return h('div', { class: 'tk-numrow__ctl' }, input, pill);
     };
 
     /* hero */
@@ -52,7 +69,7 @@ export function renderSettings(container, { settings: s, save }) {
     /* note */
     const quoteBox = h('div', { class: 'tk-sub', hidden: !s.noRepeat || null },
         num('quoteTakes', 1, 5, tr('sQuoteNum')),
-        num('quoteChars', 80, 600, tr('sQuoteLen')));
+        num('quoteTokens', 1, Infinity, tr('sQuoteLen'), tr('sQuoteWholeHint'), wholeSwitch));
     body.append(h('section', { class: 'tk-section' },
         h('h4', {}, tr('sNote')),
         row('noRepeat', tr('sNoRepeat'), tr('sNoRepeatHint'), 'fa-clone', (on) => { quoteBox.hidden = !on; }),
@@ -66,13 +83,13 @@ export function renderSettings(container, { settings: s, save }) {
         list.replaceChildren();
         if (!s.custom.length) list.append(h('p', { class: 'tk-row__hint' }, tr('sMineEmpty')));
         s.custom.forEach((c, k) => {
-            const label = h('input', { type: 'text', class: 'text_pole', maxlength: '40', value: c.label, 'aria-label': tr('sMineLabel'), placeholder: tr('sMineLabel') });
-            const text = h('textarea', { class: 'text_pole', rows: '2', maxlength: '600', 'aria-label': tr('sMineText'), placeholder: tr('sMineText') });
+            const label = h('input', { type: 'text', class: 'text_pole', value: c.label, 'aria-label': tr('sMineLabel'), placeholder: tr('sMineLabel') });
+            const text = h('textarea', { class: 'text_pole', rows: '2', 'aria-label': tr('sMineText'), placeholder: tr('sMineText') });
             text.value = c.text;
             // Half-filled notes are kept here so they can be finished; the sheet only shows complete ones.
             const commit = () => {
-                c.label = label.value.slice(0, 40);
-                c.text = text.value.slice(0, 600);
+                c.label = label.value;
+                c.text = text.value;
                 save();
             };
             label.addEventListener('change', commit);

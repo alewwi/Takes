@@ -3,7 +3,7 @@
 // a new take out of paragraphs from several. Never sends a request of its own: the note rides
 // along with the swipe the user asked for, and only with that one.
 
-import { CHIPS, META_KEY, blindRun, buildNote, normalizeCustomChips, offerReached, randomNonce, renumberFrom, setMeta, topChips } from './src/core.js';
+import { CHIPS, META_KEY, blindRun, buildNote, cutToTokens, normalizeCustomChips, offerReached, proseOf, randomNonce, renumberFrom, setMeta, topChips } from './src/core.js';
 import * as dock from './src/dock.js';
 import { setLanguage, tr } from './src/i18n.js';
 import { renderSettings } from './src/settings.js';
@@ -18,7 +18,8 @@ const DEFAULTS = Object.freeze({
     enabled: true,
     noRepeat: true,
     quoteTakes: 2,
-    quoteChars: 240,
+    quoteTokens: 80,
+    quoteWhole: false,
     always: false,
     nonce: false,
     custom: [],
@@ -33,6 +34,12 @@ function getSettings() {
     const all = ctx().extensionSettings;
     if (!all[KEY] || typeof all[KEY] !== 'object') all[KEY] = {};
     const s = all[KEY];
+    // 1.0.2 and older counted the quotes in characters; about three of them make a token.
+    if ('quoteChars' in s) {
+        const chars = Number(s.quoteChars);
+        if (s.quoteTokens === undefined && Number.isFinite(chars) && chars > 0) s.quoteTokens = Math.max(1, Math.round(chars / 3));
+        delete s.quoteChars;
+    }
     for (const [k, v] of Object.entries(DEFAULTS)) {
         const wrong = Array.isArray(v) ? !Array.isArray(s[k])
             : v && typeof v === 'object' ? (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]))
@@ -43,7 +50,8 @@ function getSettings() {
     if (s.custom.some(c => !c || typeof c !== 'object')) s.custom = s.custom.filter(c => c && typeof c === 'object');
     if (!['gesture', 'always', 'off'].includes(s.guard)) s.guard = DEFAULTS.guard;
     s.quoteTakes = clamp(s.quoteTakes, 1, 5, DEFAULTS.quoteTakes);
-    s.quoteChars = clamp(s.quoteChars, 80, 600, DEFAULTS.quoteChars);
+    // No ceiling: the player decides how much the model sees ("whole" is its own switch).
+    s.quoteTokens = clamp(s.quoteTokens, 1, Infinity, DEFAULTS.quoteTokens);
     s.offerAfter = clamp(s.offerAfter, 0, 9, DEFAULTS.offerAfter);
     return s;
 }
@@ -122,7 +130,32 @@ function chipsForSheet() {
     ];
 }
 
-function noteFor(mesId, state) {
+// Cut quotes, by take text and token limit: the sheet asks for the note's cost on every tap.
+const quoteCache = new Map();
+
+/** The latest `quoteTakes` rejected takes as quotes, each cut to the player's token limit (or whole). */
+async function quotesFor(takes, s) {
+    // A take with nothing to quote (only a style block, say) gives its place to an older one.
+    const keep = takes.map(t => proseOf(t)).filter(p => p.trim()).slice(-s.quoteTakes);
+    const max = s.quoteWhole ? Infinity : s.quoteTokens;
+    const c = ctx();
+    // Another API or tokenizer counts differently: its cuts are its own.
+    let model = '';
+    try { model = c.mainApi === 'openai' ? String(c.getChatCompletionModel?.() ?? '') : ''; } catch { /* no model yet */ }
+    const counter = `${c.mainApi}|${c.powerUserSettings?.tokenizer}|${model}`;
+    const out = [];
+    for (const prose of keep) {
+        const key = `${counter}\u0000${max}\u0000${prose}`;
+        if (!quoteCache.has(key)) {
+            quoteCache.set(key, await cutToTokens(prose, max, tokens));
+            if (quoteCache.size > 40) quoteCache.delete(quoteCache.keys().next().value);
+        }
+        out.push(quoteCache.get(key));
+    }
+    return out;
+}
+
+async function noteFor(mesId, state) {
     const c = ctx();
     const s = getSettings();
     const msg = c.chat[mesId];
@@ -131,8 +164,8 @@ function noteFor(mesId, state) {
         chips: state.chips,
         custom: normalizeCustomChips(s.custom),
         free: state.free,
-        rejected,
-        excerptLen: s.quoteChars,
+        rejected: await quotesFor(rejected, s),
+        quoted: true,
         maxRejected: s.quoteTakes,
         names: { user: c.name1, char: msg.name || c.name2 },
         nonce: s.nonce ? randomNonce() : '',
@@ -143,7 +176,11 @@ async function tokens(text) {
     if (!text) return 0;
     const c = ctx();
     try {
-        if (typeof c.getTokenCountAsync === 'function') return await c.getTokenCountAsync(text, 0);
+        // A tokenizer that is down may answer 0: then a quote would go whole without the player asking.
+        if (typeof c.getTokenCountAsync === 'function') {
+            const n = Number(await c.getTokenCountAsync(text, 0));
+            if (Number.isFinite(n) && n > 0) return n;
+        }
     } catch { /* fall through */ }
     return Math.ceil(text.length / 3.5);
 }
@@ -164,7 +201,7 @@ function openNote(mesId = lastId()) {
         top: key ? topChips(s.chipStats[key], 3, known) : [],
         rejected: s.noRepeat,
         hasRejected: s.noRepeat && hasRejected,
-        cost: async (state) => tokens(noteFor(mesId, state)),
+        cost: async (state) => tokens(await noteFor(mesId, state)),
         canGo: () => { if (idle()) return true; refuse(); return false; },
         onGo: (state) => shootWithNote(mesId, state),
     });
@@ -175,7 +212,10 @@ async function shootWithNote(mesId, state) {
     const msg = c.chat[mesId];
     if (!canNote(mesId) || !msg) { toast('info', tr('eNotLast')); return; }
     if (!idle()) { refuse(); return; }
-    const note = noteFor(mesId, state);
+    const note = await noteFor(mesId, state);
+    // Counting the quotes takes a moment: the chat may have moved on meanwhile.
+    if (!canNote(mesId) || ctx().chat[mesId] !== msg) { toast('info', tr('eNotLast')); return; }
+    if (!idle()) { refuse(); return; }
     const s = getSettings();
     const key = cardKey();
     if (key && state.chips.length) {
@@ -185,7 +225,7 @@ async function shootWithNote(mesId, state) {
         pruneStats(s);
         save();
     }
-    const meta = { made: 'note', chips: state.chips, free: state.free.slice(0, 200) };
+    const meta = { made: 'note', chips: state.chips, free: state.free };
     pending = { chatId: chatId(), mesId, note, meta, at: Date.now() };
     await shootTake(mesId);
 }
@@ -227,8 +267,8 @@ globalThis.takesInterceptor = async function (_chat, _contextSize, _abort, type)
                 applied = { chatId: pending.chatId, mesId: id, meta: pending.meta };
             } else if (msg && (s.always || s.nonce)) {
                 text = buildNote({
-                    rejected: s.always ? (msg.swipes ?? []).filter(t => String(t ?? '').trim()) : [],
-                    excerptLen: s.quoteChars,
+                    rejected: s.always ? await quotesFor((msg.swipes ?? []).filter(t => String(t ?? '').trim()), s) : [],
+                    quoted: true,
                     maxRejected: s.quoteTakes,
                     names: { user: c.name1, char: msg.name || c.name2 },
                     nonce: s.nonce ? randomNonce() : '',

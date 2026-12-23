@@ -35,8 +35,9 @@ export function normalizeCustomChips(list) {
     const out = [];
     for (const c of list) {
         if (!c || typeof c !== 'object') continue;
-        const label = String(c.label ?? '').trim().slice(0, 40);
-        const text = String(c.text ?? '').trim().slice(0, 600);
+        // No length cap: the player's text goes to the model whole.
+        const label = String(c.label ?? '').trim();
+        const text = String(c.text ?? '').trim();
         let id = String(c.id ?? '').trim();
         if (!label || !text) continue;
         // A missing or clashing id gets one from its place in the list: the same on every call,
@@ -45,7 +46,7 @@ export function normalizeCustomChips(list) {
         seen.add(id);
         out.push({ id, label, text });
     }
-    return out.slice(0, 200);
+    return out;
 }
 
 function slotId(slot, seen) {
@@ -55,13 +56,35 @@ function slotId(slot, seen) {
     return id;
 }
 
-/** One line of a rejected take for the "do not repeat" list. Cuts at a word, never mid-word. */
+/** One line of a rejected take for the "do not repeat" list. Cuts at a word, never mid-word; max = Infinity keeps it whole. */
 export function excerpt(text, max = 240) {
     const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
     if (flat.length <= max) return flat;
     const cut = flat.slice(0, max);
     const space = cut.lastIndexOf(' ');
     return (space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.!?…-]+$/, '') + '…';
+}
+
+/**
+ * A rejected take cut to `max` tokens of the player's tokenizer, at a word, for the "do not repeat" list.
+ * count: async (text) => tokens. Guesses the length from the take's own chars-per-token, then checks it,
+ * so a long take costs a few counts, not one per word. max = Infinity keeps the take whole.
+ */
+export async function cutToTokens(text, max, count) {
+    const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!flat || !Number.isFinite(max)) return flat;
+    const limit = Math.max(1, Math.floor(max));
+    const all = Number(await count(flat)) || 0;
+    if (all <= limit) return flat;
+    let chars = Math.max(1, Math.floor(flat.length * limit / all));
+    let cut = excerpt(flat, chars);
+    for (let k = 0; k < 6; k++) {
+        const n = Number(await count(cut)) || 0;
+        if (n <= limit || chars <= 1) break;
+        chars = Math.max(1, Math.floor(chars * limit / n * 0.95));
+        cut = excerpt(flat, chars);
+    }
+    return cut;
 }
 
 // SillyTavern's own spelling, {{user}}, works too. Replaced by a function: a "$&" in a name must stay as it is.
@@ -77,25 +100,26 @@ const noMacros = (s) => s.replace(/\{(?=\{)/g, '{ ');
  * @param {{id:string,label:string,text:string}[]} [p.custom] custom chips
  * @param {string} [p.free] the user's own words
  * @param {string[]} [p.rejected] earlier takes of this reply, oldest first
- * @param {number} [p.excerptLen] how much of each rejected take to quote
+ * @param {number} [p.excerptLen] how much of each rejected take to quote, Infinity for all of it
+ * @param {boolean} [p.quoted] the rejected takes are quotes already (cutToTokens of their prose): used as they are
  * @param {number} [p.maxRejected] how many of the latest rejected takes to quote
  * @param {{user?:string,char?:string}} [p.names]
  * @param {string} [p.nonce] random tag so a caching proxy can't return the same answer
  * @returns {string} '' when there is nothing to say
  */
-export function buildNote({ chips = [], custom = [], free = '', rejected = [], excerptLen = 240, maxRejected = 3, names = {}, nonce = '' } = {}) {
+export function buildNote({ chips = [], custom = [], free = '', rejected = [], excerptLen = 240, quoted = false, maxRejected = 3, names = {}, nonce = '' } = {}) {
     const byId = new Map([...CHIPS.map(c => [c.id, c.text]), ...custom.map(c => [c.id, c.text])]);
     const asks = [];
     for (const id of chips) {
         const t = byId.get(id);
         if (t && !asks.includes(t)) asks.push(t);
     }
-    const own = String(free ?? '').trim().slice(0, 1000);
+    const own = String(free ?? '').trim();
     const keep = Math.max(0, Math.floor(Number(maxRejected) || 0));
     // slice(-0) would keep everything, so zero is handled on its own.
     const quotes = keep === 0 ? [] : (Array.isArray(rejected) ? rejected : [])
         // Quote the story, not the status blocks and styles a reply may open with.
-        .map(t => excerpt(proseOf(t), excerptLen))
+        .map(t => (quoted ? String(t ?? '').trim() : excerpt(proseOf(t), excerptLen)))
         .filter(Boolean)
         .slice(-keep);
 

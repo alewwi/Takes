@@ -37,7 +37,7 @@
 
 **Расширения → Дубли**:
 
-- показывать ли модели отвергнутые дубли, сколько последних и сколько символов из каждого;
+- показывать ли модели отвергнутые дубли, сколько последних и сколько токенов из каждого (или целиком);
 - «Каждый новый дубль — непохожим»: цитаты отвергнутых дублей уходят и с обычным свайпом, без пометки;
 - защита от кэша прокси: случайная метка в запросе, чтобы прокси с кэшем не вернул тот же самый ответ;
 - свои пометки;
@@ -112,7 +112,7 @@ On a phone it is easy to swipe by accident and spend a request. By default, a fi
 
 **Extensions → Takes**:
 
-- whether the model sees the rejected takes, how many of the latest and how many characters of each;
+- whether the model sees the rejected takes, how many of the latest and how many tokens of each (or all of it);
 - "Make every new take different": quotes of rejected takes go with a plain swipe too, without a note;
 - proxy cache guard: a random tag in the request, so a caching proxy does not return the very same reply;
 - your own notes;

@@ -142,7 +142,7 @@ export function sheet(o) {
     const top = o.top.map(id => byId.get(id)).filter(Boolean);
 
     const free = h('textarea', {
-        id: 'tk-free', class: 'tk-free', rows: '2', maxlength: '1000', placeholder: tr('nFreePh'),
+        id: 'tk-free', class: 'tk-free', rows: '2', placeholder: tr('nFreePh'),
     });
     free.addEventListener('input', () => { state.free = free.value; refresh(); });
 

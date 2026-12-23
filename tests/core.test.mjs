@@ -1,7 +1,7 @@
 // node tests/core.test.mjs
 import assert from 'node:assert/strict';
 import {
-    CHIPS, buildNote, excerpt, normalizeCustomChips, topChips,
+    CHIPS, buildNote, cutToTokens, excerpt, normalizeCustomChips, topChips,
     getMeta, setMeta, META_KEY, blindRun, offerReached, renumberFrom,
     splitParagraphs, joinPieces, tokenize, diffWords, readableRuns, similarity, countWords, clampInt,
     segments, proseOf, previewOf,
@@ -468,10 +468,58 @@ test('"spliced from" follows the numbers after a take is deleted', () => {
     for (const bad of [null, undefined, {}, { swipe_info: 'x' }]) renumberFrom(bad, 0);
 });
 
+test('no character limits: player text and quotes go whole', () => {
+    const long = 'слово '.repeat(3000).trim();
+    const n = buildNote({ free: long, names: { user: 'U', char: 'C' } });
+    assert.ok(n.includes(long), 'own words are not cut');
+    const label = 'Метка '.repeat(30).trim();
+    const custom = normalizeCustomChips([{ id: 'cbig', label, text: long }]);
+    assert.equal(custom[0].label, label);
+    assert.equal(custom[0].text, long);
+    assert.ok(buildNote({ chips: ['cbig'], custom }).includes(long), 'own button text is not cut');
+    assert.equal(normalizeCustomChips(Array.from({ length: 450 }, (_, i) => ({ label: `b${i}`, text: 't' }))).length, 450);
+    const take = 'Он молчит и смотрит в окно. '.repeat(400);
+    const whole = buildNote({ rejected: [take], excerptLen: Infinity, maxRejected: 1 });
+    assert.ok(whole.includes(take.trim().replace(/\s+/g, ' ')), 'whole take quoted');
+    assert.doesNotMatch(whole, /…/);
+    assert.equal(excerpt(take, Infinity), take.trim().replace(/\s+/g, ' '));
+    const big = buildNote({ rejected: [take], excerptLen: 5000, maxRejected: 1 });
+    assert.ok(big.length > 4500 && big.length < 5600, 'a large number is honoured, not capped at 600');
+});
+
 test('clampInt', () => {
     assert.equal(clampInt('7', 0, 5, 1), 5);
     assert.equal(clampInt('x', 0, 5, 1), 1);
     assert.equal(clampInt(-3, 0, 5, 1), 0);
 });
+
+/* ---------- quotes cut by tokens (async: the tokenizer is SillyTavern's) ---------- */
+
+{
+    let calls = 0;
+    // A stand-in tokenizer: a word is a token, so is the ellipsis.
+    const count = async (t) => { calls++; return (String(t).match(/\S+/g) || []).length + (String(t).endsWith('…') ? 1 : 0); };
+    const take = Array.from({ length: 3000 }, (_, i) => `w${i}`).join('  \n');
+    const flat = take.replace(/\s+/g, ' ').trim();
+
+    assert.equal(await cutToTokens(take, Infinity, count), flat, 'whole keeps the take');
+    assert.equal(await cutToTokens('коротко и ясно', 80, count), 'коротко и ясно');
+    assert.equal(await cutToTokens('', 80, count), '');
+    for (const max of [1, 7, 80, 500, 2999]) {
+        calls = 0;
+        const cut = await cutToTokens(take, max, count);
+        const n = await count(cut);
+        // A limit below one word plus the ellipsis still quotes the first word.
+        assert.ok(n <= Math.max(max, 2), `${n} tokens for a limit of ${max}`);
+        assert.ok(max < 5 || n >= max * 0.8, `${n} tokens is too short for ${max}`);
+        assert.ok(cut.endsWith('…') && (max < 5 || /^w0 .* w\d+…$/.test(cut)), `starts at the beginning, cut at a word: ${cut.slice(-20)}`);
+        assert.ok(calls <= 9, `${calls} counts`);
+    }
+    // Quotes made this way go into the note as they are.
+    const q = await cutToTokens(take, 10, count);
+    const note = buildNote({ rejected: ['<b>x</b>', q], quoted: true, maxRejected: 1 });
+    assert.ok(note.includes(`1. "${q}"`));
+    passed++;
+}
 
 console.log(`core: ${passed} passed`);

@@ -467,6 +467,35 @@ body.tk-off .tk-open {
     margin: 0;
 }
 
+/* a number with a "whole" pill beside it: the pair drops under its label when the label would get cramped */
+.tk-numrow:has(.tk-numrow__ctl) {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.tk-numrow:has(.tk-numrow__ctl) .tk-numrow__label {
+    flex: 1 1 13em;
+}
+
+.tk-numrow__ctl {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.tk-num.text_pole:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.tk-chip.tk-whole {
+    white-space: nowrap;
+}
+
 @container tk-panel (max-width: 340px) {
     .tk-numrow {
         grid-template-columns: 1fr;
@@ -670,6 +699,10 @@ body.tk-off .tk-open {
     color: var(--tk-text);
     background: var(--tk-surface);
     box-shadow: inset 0 0 0 1px var(--tk-line);
+    /* a long label of the player's own button wraps inside the pill, never past the sheet */
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: start;
     cursor: pointer;
     transition-property: background-color, box-shadow, padding, scale;
     transition-duration: 150ms;
@@ -722,6 +755,8 @@ body.tk-off .tk-open {
     background: var(--tk-surface);
     box-shadow: inset 0 0 0 1px var(--tk-line);
     resize: vertical;
+    /* any length is kept; a long text scrolls inside instead of pushing the buttons off the sheet */
+    max-height: 40vh;
 }
 
 .tk-free:focus-visible {
